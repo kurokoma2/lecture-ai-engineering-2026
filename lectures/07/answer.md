@@ -77,11 +77,60 @@
 
 <!-- 基礎・実装・発展1・発展2のどれか1つに取り組めば完了です。 -->
 
-- 取り組んだレベル：基礎 / 実装 / 発展1 / 発展2
+- 取り組んだレベル：基礎
 - やったこと：
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+動作
+　時刻：2026-12-05 21:48:24(UTC)
+　モデル名：us.amazon.nova-lite-v1:0
+　入力トークン数：5
+　出力トークン数：413
+  実行時間：4723.24 ms（4.72秒）
+公開範囲
+  ログイン前の表示画面：Email、Password入力画面
+  質問用API：ログイン後質問すると回答が返ってくる・ログインせずにcurlで直接呼び出すと401エラーとなる。
+  サインアップ：管理者が登録する設定
+構成
+| 役割 |	コンポーネント |	主な役割 |
+| Terraformのデータソース・設定生成	| data.archive_file.chat_lambda	| LambdaのソースをZIPにまとめる |
+|| data.aws_caller_identity.current、data.aws_region.current | AWSアカウントID・リージョンを取得する |
+|| data.aws_cloudfront_cache_policy.caching_optimized、data.aws_cloudfront_response_headers_policy.security_headers	| 既存のCloudFrontキャッシュポリシー・レスポンスヘッダーポリシーを参照する |
+|| data.aws_iam_policy_document.chat_lambda_bedrock、data.aws_iam_policy_document.lambda_assume_role、data.aws_iam_policy_document.website_bucket	| IAMロールやS3バケットポリシーのJSONを生成する |
+| 認証・ユーザー管理（Cognito） |	aws_cognito_user_pool.chatbot、aws_cognito_user_pool_client.chatbot	| ユーザープールとアプリクライアントを設定する |
+|| aws_cognito_user.allowed[0]	| 許可ユーザーを登録する |
+| API（API Gateway）|	aws_api_gateway_rest_api.chatbot、aws_api_gateway_resource.chat	| REST APIと/chatリソースを作成する |
+|| aws_api_gateway_authorizer.cognito	| Cognitoを使ったAPI認証を設定する |
+|| aws_api_gateway_method.chat_post、aws_api_gateway_integration.chat_post	| /chatのPOSTリクエストをLambdaに接続する |
+|| aws_api_gateway_method.options["chat"]、aws_api_gateway_method.options["root"]、aws_api_gateway_integration.options["chat"]、aws_api_gateway_integration.options["root"]	| CORSプリフライト用のOPTIONSメソッドを設定する |
+|| aws_api_gateway_method_response.options["chat"]、aws_api_gateway_method_response.options["root"]、aws_api_gateway_integration_response.options["chat"]、aws_api_gateway_integration_response.options["root"]	| OPTIONS応答とCORSヘッダーを設定する |
+|| aws_api_gateway_gateway_response.cors["DEFAULT_4XX"]、aws_api_gateway_gateway_response.cors["DEFAULT_5XX"]	| APIエラー応答にもCORSヘッダーを付ける |
+|| aws_api_gateway_deployment.chatbot、aws_api_gateway_stage.prod	| APIをデプロイし、本番ステージを公開する |
+| Lambda処理	| aws_lambda_function.chat	| チャット処理を実行する関数 |
+|| aws_lambda_permission.api_gateway	| API GatewayからLambdaを呼び出す権限を付与する |
+| 権限管理（IAM）| 	aws_iam_role.chat_lambda	| Lambdaの実行ロール |
+|| aws_iam_role_policy.chat_lambda_bedrock	| LambdaにBedrock利用権限を付与する |
+|| aws_iam_role_policy_attachment.chat_lambda_basic	| Lambdaの基本実行権限（ログ出力など）を付与する |
+| 静的サイト配信（S3）|	aws_s3_bucket.website	| フロントエンドのファイルを保存するバケット |
+|| aws_s3_bucket_public_access_block.website、aws_s3_bucket_policy.website	| 公開アクセスを制御し、必要なアクセスだけ許可する |
+|| aws_s3_bucket_cors_configuration.website	| S3のCORSを設定する |
+|| aws_s3_object.index_html、aws_s3_object.config_js、aws_s3_object.frontend["assets/index-CcxwEGk7.css"]、aws_s3_object.frontend["assets/index-Y9S7VBKr.js"]	| HTML、設定ファイル、CSS、JavaScriptを配置する |
+| CDN（CloudFront）	| aws_cloudfront_distribution.website	| 静的サイトをCDN経由で配信する|
+|| aws_cloudfront_origin_access_control.website	| CloudFrontからS3へのアクセスを制御する |
+| ログ・監視	| aws_cloudwatch_log_group.chat_lambda	| LambdaのログをCloudWatch Logsに保存する |
+
+月額試算
+  月の質問数：1人 x 10回 x 20日 = 200回 とする。
+  一問の使用量：入力 5、出力 413 とする。
+  モデルと単価：us.amazon.nova-lite-v1:0
+    入力：$0.06 / 100万トークン
+    出力：$0.24 / 100万トークン
+  月額試算：入力 5x200=1000トークン, 出力 413x200=82600トークン
+    入力費用 1000x0.06/1000000=0.00006ドル
+    出力費用 82600x0.24/1000000=0.019824ドル
+    月額費用 0.00006+0.019824=0.019884ドル／月（約2.98円／月）
+
+- AI ツールを使った箇所と、自分で確かめた範囲： AWSの構成を役割別に分類するのと、モデルのBedrockの単価の調査にCopilotを使用した。
+- 気づき・疑問：特になし。
 
 ### 実装 の記録
 
